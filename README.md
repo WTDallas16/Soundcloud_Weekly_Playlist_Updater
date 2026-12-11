@@ -2,7 +2,7 @@
 
 This project automates your weekly SoundCloud workflow:
 
-- finds new songs from followed artists
+- finds new songs from followed artists (skips anything over 10 minutes, such as mixes)
 - finds new albums and likes them
 - updates your target playlist
 - stores run history in SQLite

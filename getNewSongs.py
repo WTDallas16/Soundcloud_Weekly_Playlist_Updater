@@ -21,6 +21,9 @@ FILTER_MODE = os.getenv("SC_FILTER_MODE", "activity").lower()  # activity|upload
 # Target playlist (can also set SC_PLAYLIST_ID env var)
 PLAYLIST_ID = os.getenv("SC_PLAYLIST_ID", "1907305003")
 
+# Tracks longer than this are treated as mixes/sets and skipped
+MAX_TRACK_MINUTES = 10
+
 
 # ----------------------------
 # Helpers
@@ -62,6 +65,10 @@ def _is_original_track(activity: dict) -> bool:
     t = (activity.get("type") or "").lower()
     origin = activity.get("origin") or {}
     return origin.get("kind") == "track" and "repost" not in t
+
+def _is_too_long(track: dict) -> bool:
+    # SoundCloud reports duration in milliseconds. Keep the track if it is missing.
+    return (track.get("duration") or 0) > MAX_TRACK_MINUTES * 60 * 1000
 
 def _as_str(x):
     return x if isinstance(x, str) else (x or "")
@@ -105,7 +112,8 @@ def fetch_following_tracks_last_hours(sc, hours: int) -> Tuple[List[Dict], Optio
     """
     Walks /me/activities/tracks with pagination.
     Returns (items, future_href).
-    Keeps ONLY ORIGINAL uploads within the last <hours>, using FILTER_MODE.
+    Keeps ONLY ORIGINAL uploads within the last <hours>, using FILTER_MODE,
+    and skips anything longer than MAX_TRACK_MINUTES.
     """
     now_utc = datetime.now(timezone.utc)
     cutoff = now_utc - timedelta(hours=hours)
@@ -118,6 +126,7 @@ def fetch_following_tracks_last_hours(sc, hours: int) -> Tuple[List[Dict], Optio
     }
 
     out: List[Dict] = []
+    too_long: Dict[int, str] = {}  # track id -> description, for the log
     page = _get_page(sc, url, params=params)
     future_href = page.get("future_href")
 
@@ -158,6 +167,11 @@ def fetch_following_tracks_last_hours(sc, hours: int) -> Tuple[List[Dict], Optio
                 if not _within_window(act_dt, up_dt, cutoff):
                     continue
 
+                if _is_too_long(tr):
+                    minutes = tr["duration"] / 60000
+                    too_long[tr.get("id")] = f"{tr.get('title')} ({minutes:.1f} min)"
+                    continue
+
                 out.append({
                     "activity_created_at": a.get("created_at"),
                     "track_id": tr.get("id"),
@@ -187,6 +201,11 @@ def fetch_following_tracks_last_hours(sc, hours: int) -> Tuple[List[Dict], Optio
         # is older than cutoff, all subsequent pages will be older too.
         if newest and newest < cutoff:
             break
+
+    if too_long:
+        print(f"[Songs] Skipped {len(too_long)} track(s) over {MAX_TRACK_MINUTES} minutes:")
+        for description in too_long.values():
+            print(f"  - {description}")
 
     # Dedupe by id (stable)
     seen = set()

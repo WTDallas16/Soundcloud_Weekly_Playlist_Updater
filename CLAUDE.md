@@ -15,6 +15,7 @@ This is a SoundCloud automation tool that fetches new tracks and albums from fol
 - **`getNewSongs.py`**: Fetches and manages individual tracks
   - Paginated fetch from `/me/activities/tracks`
   - Filters for original uploads (not reposts)
+  - Skips tracks longer than `MAX_TRACK_MINUTES` (10), which are usually mixes
   - Supports three filter modes: `activity`, `upload`, or `both` (controlled by `SC_FILTER_MODE` env var)
   - Updates playlist `1907305003` by default (override with `SC_PLAYLIST_ID` env var)
   - **IMPORTANT**: Uses replace-all strategy (clears playlist and sets to only new tracks)
